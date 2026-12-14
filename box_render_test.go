@@ -929,26 +929,56 @@ func TestRenderZeroWidthGlyphs(t *testing.T) {
 		})
 	}
 
-	// Semantic pin: an empty glyph renders identically to an explicit space.
-	emptyOut, err := NewBox().Vertical("").Render("T", "content")
-	if err != nil {
-		t.Fatalf("Render error: %v", err)
-	}
+	// These zero-width glyphs must render identically to an explicit space.
 	spaceOut, err := NewBox().Vertical(" ").Render("T", "content")
 	if err != nil {
 		t.Fatalf("Render error: %v", err)
 	}
-	if emptyOut != spaceOut {
-		t.Errorf("Vertical(\"\") and Vertical(\" \") render differently:\n%q\n%q", emptyOut, spaceOut)
+	for _, glyph := range []string{"", "\r", "\n", "\r\n", "\t"} {
+		b := NewBox().Vertical(glyph)
+		out, err := b.Render("T", "content")
+		if err != nil {
+			t.Errorf("Render with Vertical(%q): %v", glyph, err)
+			continue
+		}
+		if out != spaceOut {
+			t.Errorf("Vertical(%q) and Vertical(\" \") render differently:\n%q\n%q", glyph, out, spaceOut)
+		}
+		if b.vertical != glyph {
+			t.Errorf("Render changed the vertical glyph from %q to %q", glyph, b.vertical)
+		}
 	}
+}
 
-	// Normalization must not mutate the receiver.
-	b := NewBox().Vertical("")
-	if _, err := b.Render("T", "content"); err != nil {
-		t.Fatalf("Render error: %v", err)
+func TestRenderRejectsLineBreaksInBorderGlyphs(t *testing.T) {
+	fields := []struct {
+		name string
+		set  func(*Box, string) *Box
+	}{
+		{"TopLeft", (*Box).TopLeft},
+		{"TopRight", (*Box).TopRight},
+		{"BottomLeft", (*Box).BottomLeft},
+		{"BottomRight", (*Box).BottomRight},
+		{"Horizontal", (*Box).Horizontal},
+		{"Vertical", (*Box).Vertical},
 	}
-	if b.vertical != "" {
-		t.Errorf("Render mutated the box's vertical glyph: %q", b.vertical)
+	for _, field := range fields {
+		t.Run(field.name, func(t *testing.T) {
+			for _, glyph := range []string{"┼\n", "\r┼", "┼\r\n┼"} {
+				b := field.set(NewBox().TopLeft(""), glyph)
+				before := *b
+				out, err := b.Render("Title", "content")
+				if err == nil || !strings.Contains(err.Error(), "border glyphs must not contain line breaks") {
+					t.Errorf("Render with glyph %q: expected a line-break error, got %v", glyph, err)
+				}
+				if out != "" {
+					t.Errorf("Render with glyph %q returned output: %q", glyph, out)
+				}
+				if *b != before {
+					t.Errorf("Render mutated the box configured with glyph %q", glyph)
+				}
+			}
+		})
 	}
 }
 

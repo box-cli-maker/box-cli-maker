@@ -47,6 +47,8 @@
 //
 // You can further customize any style by overriding the corner and edge glyphs
 // using TopRight, TopLeft, BottomRight, BottomLeft, Horizontal, and Vertical.
+// Render rejects visible border glyphs containing carriage returns or newlines.
+// Glyphs with zero visible width render as a single space.
 //
 // # Titles and alignment
 //
