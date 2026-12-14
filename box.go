@@ -456,10 +456,12 @@ func (b *Box) buildAndColorBars(title string, lay boxLayout) (string, string, er
 // matching the Hidden style's idiom for an invisible border. Such glyphs
 // cannot form a border: the layout math counts them via charWidth's width-1
 // fallback while they render zero columns, producing ragged boxes.
+// Visible glyphs containing carriage returns or newlines are rejected because
+// they break the layout of a row.
 //
 // The replacement happens on a shallow copy so Render never mutates the
 // receiver; when every glyph is visible the receiver is returned unchanged.
-func (b *Box) normalizeGlyphs() *Box {
+func (b *Box) normalizeGlyphs() (*Box, error) {
 	clone := *b
 	changed := false
 	for _, g := range []*string{
@@ -470,12 +472,27 @@ func (b *Box) normalizeGlyphs() *Box {
 		if runewidth.StringWidth(ansi.Strip(*g)) == 0 {
 			*g = " "
 			changed = true
+		} else if strings.ContainsAny(*g, "\r\n") {
+			return nil, fmt.Errorf("border glyphs must not contain line breaks")
 		}
 	}
 	if !changed {
-		return b
+		return b, nil
 	}
-	return &clone
+	return &clone, nil
+}
+
+// prepareForRender checks the box style and margins before preparing its glyphs.
+func (b *Box) prepareForRender() (*Box, error) {
+	if b.styleSet {
+		if _, ok := boxes[b.style]; !ok {
+			return nil, fmt.Errorf("invalid Box style %s", b.style)
+		}
+	}
+	if b.mx < 0 || b.my < 0 {
+		return nil, fmt.Errorf("margin cannot be negative")
+	}
+	return b.normalizeGlyphs()
 }
 
 // Render generates the box with the given title and content.
@@ -485,18 +502,14 @@ func (b *Box) normalizeGlyphs() *Box {
 //   - the TitlePosition is invalid,
 //   - the wrap limit set by WrapLimit is not positive,
 //   - padding is negative,
+//   - any visible border glyph contains a carriage return or newline,
 //   - a multiline title is used with a non-Inside TitlePosition, or
 //   - any configured colors are invalid.
 func (b *Box) Render(title, content string) (string, error) {
-	if b.styleSet {
-		if _, ok := boxes[b.style]; !ok {
-			return "", fmt.Errorf("invalid Box style %s", b.style)
-		}
+	b, err := b.prepareForRender()
+	if err != nil {
+		return "", err
 	}
-	if b.mx < 0 || b.my < 0 {
-		return "", fmt.Errorf("margin cannot be negative")
-	}
-	b = b.normalizeGlyphs()
 
 	// Normalize Windows line endings: a raw \r survives width calculations
 	// but makes the terminal carriage-return mid-line, corrupting the box.
@@ -506,7 +519,7 @@ func (b *Box) Render(title, content string) (string, error) {
 	// Tabs must be expanded before wrapping: ansi.Wrap counts a tab as a
 	// single cell, so wrapping first would let expanded lines exceed the limit.
 	content = expandTabs(content)
-	content, err := b.wrapContent(content)
+	content, err = b.wrapContent(content)
 	if err != nil {
 		return "", err
 	}

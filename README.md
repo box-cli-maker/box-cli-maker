@@ -193,6 +193,8 @@ b.Style(box.Single).
   Vertical("|")
 ```
 
+`Render` rejects visible border glyphs containing a carriage return (`\r`) or newline (`\n`). Glyphs with zero visible width render as a single space.
+
 ### Titles and Alignment
 
 Title position:
