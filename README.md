@@ -454,11 +454,13 @@ The [examples](examples) directory contains small, focused programs that showcas
 
 ## Unicode, Emoji, and Width Handling
 
-This library uses [`mattn/go-runewidth`](https://github.com/mattn/go-runewidth) and [`github.com/charmbracelet/x/ansi`](https://github.com/charmbracelet/x/ansi) to handle:
+Layout, tab expansion, and wrapping use the same grapheme widths from [`github.com/charmbracelet/x/ansi`](https://github.com/charmbracelet/x/ansi) to handle:
 
 - Wide characters (e.g., CJK)
-- Emojis and other multi‑cell glyphs
-- Stripping ANSI sequences when measuring widths
+- Emoji sequences such as ☝️ and 🇮🇳, which each occupy two cells
+- ANSI escape sequences, which occupy no cells
+
+Ambiguous-width characters such as `─` now default to one cell even in locales such as `zh_CN.UTF-8` that previously selected two. If your terminal displays them in two cells, set `RUNEWIDTH_EASTASIAN=1` before starting the program. Wide characters such as `中` occupy two cells in either mode.
 
 Note:
 

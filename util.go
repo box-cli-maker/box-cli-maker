@@ -7,7 +7,6 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
-	"github.com/mattn/go-runewidth"
 )
 
 // isTTY points to the function used to determine if a file descriptor is a terminal.
@@ -49,7 +48,7 @@ func (b *Box) addVertPadding(innerWidth int) ([]string, error) {
 // consistent with POSIX terminal behavior.
 // ANSI escape sequences (CSI, OSC hyperlinks and titles, and other escapes)
 // are passed through without affecting the column count; parsing is delegated
-// to ansi.DecodeSequenceWc, which returns width 0 for every sequence.
+// to ansi.DecodeSequence, which treats escapes as zero-width.
 func expandTabs(s string) string {
 	if !strings.Contains(s, "\t") {
 		return s
@@ -59,7 +58,7 @@ func expandTabs(s string) string {
 	colPos := 0
 	var state byte // zero value is ansi.NormalState
 	for len(s) > 0 {
-		seq, width, n, newState := ansi.DecodeSequenceWc(s, state, nil)
+		seq, width, n, newState := ansi.DecodeSequence(s, state, nil)
 		if n == 0 {
 			// Defensive: never loop on undecodable input.
 			b.WriteString(s)
@@ -233,12 +232,7 @@ func longestLine(lines []string) (int, []expandedLine) {
 
 	for _, line := range lines {
 		expanded := expandTabs(line)
-		lineLen := runewidth.StringWidth(expanded)
-
-		// Use visible width: strip ANSI codes before measuring.
-		if stripped := runewidth.StringWidth(ansi.Strip(expanded)); stripped < lineLen {
-			lineLen = stripped
-		}
+		lineLen := ansi.StringWidth(expanded)
 
 		expandedLines = append(expandedLines, expandedLine{expanded, lineLen})
 
@@ -252,7 +246,7 @@ func longestLine(lines []string) (int, []expandedLine) {
 // charWidth returns the visible width of a string, treating zero-width
 // results as width 1 so that box calculations always make progress.
 func charWidth(s string) int {
-	w := runewidth.StringWidth(ansi.Strip(s))
+	w := ansi.StringWidth(s)
 	if w == 0 {
 		w = 1
 	}
@@ -321,7 +315,7 @@ func (b *Box) buildTitledBar(left, right string, lineWidth int, title string, al
 	}
 
 	plainTitle := expandTabs(title)
-	titleWidth := runewidth.StringWidth(ansi.Strip(plainTitle))
+	titleWidth := ansi.StringWidth(plainTitle)
 	titleSegWidth := titleWidth + 2 // one space padding on each side
 
 	inner := max(lineWidth-leftW-rightW, titleSegWidth)
