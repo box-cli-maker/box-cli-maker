@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/mattn/go-runewidth"
 )
 
 const (
@@ -381,7 +380,7 @@ func (b *Box) computeLayout(contentLines []string, title string) boxLayout {
 		if b.titlePos == Bottom {
 			left, right = b.bottomLeft, b.bottomRight
 		}
-		titleWidth := runewidth.StringWidth(ansi.Strip(title))
+		titleWidth := ansi.StringWidth(title)
 		if minW := titleWidth + 2 + charWidth(left) + charWidth(right) - 2*verticalWidth; minW > innerWidth {
 			innerWidth = minW
 		}
@@ -467,7 +466,7 @@ func (b *Box) normalizeGlyphs() *Box {
 		&clone.bottomLeft, &clone.bottomRight,
 		&clone.horizontal, &clone.vertical,
 	} {
-		if runewidth.StringWidth(ansi.Strip(*g)) == 0 {
+		if ansi.StringWidth(*g) == 0 {
 			*g = " "
 			changed = true
 		}

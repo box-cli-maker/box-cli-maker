@@ -8,7 +8,6 @@ import (
 
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/mattn/go-runewidth"
 )
 
 // TestMain pins the color profile to TrueColor: the test binary's stdout is
@@ -561,29 +560,29 @@ func TestCharWidth(t *testing.T) {
 
 func TestBuildSegment(t *testing.T) {
 	fill := "📦"
-	hw := runewidth.StringWidth(fill)
+	hw := ansi.StringWidth(fill)
 
 	seg := buildSegment(fill, hw*3, hw)
-	if runewidth.StringWidth(seg) != hw*3 {
-		t.Fatalf("expected segment visual width %d, got %d", hw*3, runewidth.StringWidth(seg))
+	if ansi.StringWidth(seg) != hw*3 {
+		t.Fatalf("expected segment visual width %d, got %d", hw*3, ansi.StringWidth(seg))
 	}
 
 	seg = buildSegment(fill, hw*3+1, hw)
-	if runewidth.StringWidth(seg) != hw*3+1 {
-		t.Fatalf("expected segment visual width %d, got %d", hw*3+1, runewidth.StringWidth(seg))
+	if ansi.StringWidth(seg) != hw*3+1 {
+		t.Fatalf("expected segment visual width %d, got %d", hw*3+1, ansi.StringWidth(seg))
 	}
 }
 
 func TestBuildPlainBar(t *testing.T) {
 	fill := "📦"
-	hw := runewidth.StringWidth(fill)
+	hw := ansi.StringWidth(fill)
 	lineWidth := hw*10 + 2 // 10 emojis + 2 corners
 
 	left := fill
 	right := fill
 	b := &Box{horizontal: fill}
 	bar := b.buildPlainBar(left, right, lineWidth)
-	if w := runewidth.StringWidth(bar); w != lineWidth {
+	if w := ansi.StringWidth(bar); w != lineWidth {
 		t.Fatalf("expected bar visual width %d, got %d", lineWidth, w)
 	}
 	if !strings.HasPrefix(bar, fill) || !strings.HasSuffix(bar, fill) {
@@ -621,14 +620,14 @@ func TestApplyColorBarFillCharacterTitle(t *testing.T) {
 	// The title must be centered — there must be fill characters before it.
 	// With the bug, strings.Index matched position 1 (right after ┌).
 	titlePos := strings.Index(bar, " "+title+" ")
-	if titlePos <= runewidth.StringWidth(left) {
+	if titlePos <= ansi.StringWidth(left) {
 		t.Errorf("title found at position %d — expected fill before title, bar: %q", titlePos, bar)
 	}
 }
 
 func TestBuildTitledBar_LeftAlignedWithEmojiFill(t *testing.T) {
 	fill := "📦"
-	hw := runewidth.StringWidth(fill)
+	hw := ansi.StringWidth(fill)
 	title := "Box CLI Maker"
 
 	left := fill
@@ -637,7 +636,7 @@ func TestBuildTitledBar_LeftAlignedWithEmojiFill(t *testing.T) {
 
 	b := &Box{horizontal: fill}
 	bar, _ := b.buildTitledBar(left, right, lineWidth, title, Left)
-	if w := runewidth.StringWidth(ansi.Strip(bar)); w != lineWidth {
+	if w := ansi.StringWidth(bar); w != lineWidth {
 		t.Fatalf("expected bar visual width %d, got %d", lineWidth, w)
 	}
 	plain := ansi.Strip(bar)

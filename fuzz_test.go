@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/mattn/go-runewidth"
 )
 
 func FuzzIsolateLineStyles(f *testing.F) {
@@ -105,6 +104,7 @@ func FuzzRender(f *testing.F) {
 	f.Add("\x1b[31mR", "\x1b[32mspan\nning\x1b[0m", uint32(7))
 	f.Add("🔥", "wide 🧱\n\ttabbed", uint32(42))
 	f.Add("", "\x1b]8;;https://x\x1b\\link\x1b]8;;\x1b\\ text", uint32(99))
+	f.Add("🇮🇳", "point ☝️ here", uint32(1<<19)) // Wrap at nine cells.
 	styles := []BoxStyle{Single, Double, Round, Bold, Classic, Hidden, Block}
 	positions := []TitlePosition{Inside, Top, Bottom}
 	aligns := []AlignType{Left, Center, Right}
@@ -134,9 +134,9 @@ func FuzzRender(f *testing.F) {
 			return // GIGO input: no-panic is the only guarantee
 		}
 		rows := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
-		w0 := runewidth.StringWidth(ansi.Strip(rows[0]))
+		w0 := ansi.StringWidth(rows[0])
 		for i, row := range rows {
-			if w := runewidth.StringWidth(ansi.Strip(row)); w != w0 {
+			if w := ansi.StringWidth(row); w != w0 {
 				t.Fatalf("row %d width %d != row 0 width %d\ntitle=%q content=%q cfg=%d\nout=%q",
 					i, w, w0, title, content, cfg, out)
 			}
@@ -174,9 +174,9 @@ func rowSelfContained(row string) bool {
 // Known accepted limitation, same family as U+0601.
 func hasDanglingCombiningMark(s string) bool {
 	for line := range strings.SplitSeq(ansi.Strip(s), "\n") {
-		w := runewidth.StringWidth(line)
-		if runewidth.StringWidth(" "+line) != 1+w ||
-			runewidth.StringWidth(line+" ") != w+1 {
+		w := ansi.StringWidth(line)
+		if ansi.StringWidth(" "+line) != 1+w ||
+			ansi.StringWidth(line+" ") != w+1 {
 			return true
 		}
 	}

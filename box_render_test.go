@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/mattn/go-runewidth"
 )
 
 func TestRenderBasicBox(t *testing.T) {
@@ -293,8 +292,8 @@ func TestRenderTitleAlignInside(t *testing.T) {
 	content := "1234567890"
 	px := 2
 
-	contentWidth := runewidth.StringWidth(content)
-	titleWidth := runewidth.StringWidth(title)
+	contentWidth := ansi.StringWidth(content)
+	titleWidth := ansi.StringWidth(title)
 	diff := contentWidth - titleWidth
 
 	cases := []struct {
@@ -330,7 +329,7 @@ func TestRenderTitleAlignInside(t *testing.T) {
 				t.Fatalf("could not find title in line: %q", titleLine)
 			}
 
-			verticalWidth := runewidth.StringWidth(b.vertical)
+			verticalWidth := ansi.StringWidth(b.vertical)
 			expectedStart := verticalWidth + tc.expectedPad
 			if startCol != expectedStart {
 				t.Errorf("alignment %s: expected title to start at column %d, got %d; line=%q", tc.align, expectedStart, startCol, titleLine)
@@ -384,11 +383,11 @@ func TestRenderTitleAlignTopBottom(t *testing.T) {
 			}
 
 			stripped := ansi.Strip(bar)
-			lineWidth := runewidth.StringWidth(stripped)
-			leftW := runewidth.StringWidth(leftCorner)
-			rightW := runewidth.StringWidth(rightCorner)
+			lineWidth := ansi.StringWidth(stripped)
+			leftW := ansi.StringWidth(leftCorner)
+			rightW := ansi.StringWidth(rightCorner)
 			inner := lineWidth - leftW - rightW
-			titleWidth := runewidth.StringWidth(title)
+			titleWidth := ansi.StringWidth(title)
 			titleSegWidth := titleWidth + 2
 			remaining := inner - titleSegWidth
 
@@ -434,8 +433,8 @@ func TestRenderTitleAlignDefaults(t *testing.T) {
 	if startCol < 0 {
 		t.Fatalf("could not find title in line: %q", titleLine)
 	}
-	diff := runewidth.StringWidth(content) - runewidth.StringWidth(title)
-	expectedInsideStart := runewidth.StringWidth(b.vertical) + px + diff/2
+	diff := ansi.StringWidth(content) - ansi.StringWidth(title)
+	expectedInsideStart := ansi.StringWidth(b.vertical) + px + diff/2
 	if startCol != expectedInsideStart {
 		t.Errorf("default inside alignment: expected title to start at column %d, got %d; line=%q", expectedInsideStart, startCol, titleLine)
 	}
@@ -455,7 +454,7 @@ func TestRenderTitleAlignDefaults(t *testing.T) {
 	if startCol < 0 {
 		t.Fatalf("could not find title in top bar: %q", top)
 	}
-	leftW := runewidth.StringWidth(b.topLeft)
+	leftW := ansi.StringWidth(b.topLeft)
 	expectedTopStart := leftW + 1
 	if startCol != expectedTopStart {
 		t.Errorf("default top alignment: expected title to start at column %d, got %d; bar=%q", expectedTopStart, startCol, ansi.Strip(top))
@@ -567,7 +566,7 @@ func TestRenderWrapContentWithMarginFitsTerminal(t *testing.T) {
 				t.Fatalf("HMargin(%d): unexpected error: %v", mx, err)
 			}
 			for line := range strings.SplitSeq(strings.TrimRight(out, "\n"), "\n") {
-				if w := runewidth.StringWidth(ansi.Strip(line)); w > termWidth {
+				if w := ansi.StringWidth(line); w > termWidth {
 					t.Errorf("HMargin(%d): line exceeds terminal width %d (got %d): %q", mx, termWidth, w, line)
 				}
 			}
@@ -603,7 +602,7 @@ func TestRenderWrapLimitMarginOverflowRegression(t *testing.T) {
 	}
 	overflows := false
 	for line := range strings.SplitSeq(strings.TrimRight(outBefore, "\n"), "\n") {
-		if runewidth.StringWidth(ansi.Strip(line)) > termWidth {
+		if ansi.StringWidth(line) > termWidth {
 			overflows = true
 			break
 		}
@@ -620,7 +619,7 @@ func TestRenderWrapLimitMarginOverflowRegression(t *testing.T) {
 		t.Fatalf("after: unexpected error: %v", err)
 	}
 	for line := range strings.SplitSeq(strings.TrimRight(outAfter, "\n"), "\n") {
-		if w := runewidth.StringWidth(ansi.Strip(line)); w > termWidth {
+		if w := ansi.StringWidth(line); w > termWidth {
 			t.Errorf("after fix: line exceeds terminal width %d (got %d): %q", termWidth, w, line)
 		}
 	}
@@ -684,8 +683,8 @@ func TestRenderWrapLimitWithTabs(t *testing.T) {
 	}
 
 	for line := range strings.SplitSeq(strings.TrimRight(out, "\n"), "\n") {
-		// Inner content width = visible line width minus the two border cells.
-		if inner := runewidth.StringWidth(ansi.Strip(line)) - 2; inner > limit {
+		// Subtract both borders, which may each occupy two cells.
+		if inner := ansi.StringWidth(line) - 2*ansi.StringWidth(b.vertical); inner > limit {
 			t.Errorf("content width %d exceeds WrapLimit(%d): %q", inner, limit, ansi.Strip(line))
 		}
 	}
@@ -802,6 +801,28 @@ func TestMustRenderSuccessAndPanic(t *testing.T) {
 	})
 }
 
+// Classic has one-cell borders under both East Asian width settings. Use
+// literal output so these cases do not depend on the layout's width function.
+func TestRenderEmojiGraphemeWidths(t *testing.T) {
+	for _, tc := range []struct {
+		title, content, want string
+	}{
+		{"", "point ☝️ here", "+-------------+\n|point ☝️ here|\n+-------------+\n"},
+		{"🇮🇳", "ok", "+ 🇮🇳 +\n|ok  |\n+----+\n"},
+		{"", "☝️\tX", "+---------+\n|☝️      X|\n+---------+\n"},
+		{"", "中文☝️🇮🇳", "+--------+\n|中文☝️🇮🇳|\n+--------+\n"},
+		{"", "中☝️\t文", "+----------+\n|中☝️    文|\n+----------+\n"},
+	} {
+		out, err := NewBox().Style(Classic).TitlePosition(Top).ContentAlign(Left).Render(tc.title, tc.content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out != tc.want {
+			t.Errorf("title=%q content=%q: got %q, want %q", tc.title, tc.content, out, tc.want)
+		}
+	}
+}
+
 func TestRenderEmojiBordersHaveConsistentWidth(t *testing.T) {
 	b := NewBox().Padding(2, 1)
 	b.TopLeft("📦").TopRight("📦").BottomLeft("📦").BottomRight("📦").Horizontal("📦").Vertical("📦")
@@ -820,9 +841,9 @@ func TestRenderEmojiBordersHaveConsistentWidth(t *testing.T) {
 	interior := ansi.Strip(lines[1])
 	bottom := ansi.Strip(lines[len(lines)-1])
 
-	topW := runewidth.StringWidth(top)
-	interiorW := runewidth.StringWidth(interior)
-	bottomW := runewidth.StringWidth(bottom)
+	topW := ansi.StringWidth(top)
+	interiorW := ansi.StringWidth(interior)
+	bottomW := ansi.StringWidth(bottom)
 
 	if topW != interiorW || interiorW != bottomW {
 		t.Fatalf("expected equal visual widths for emoji box borders, got top=%d interior=%d bottom=%d", topW, interiorW, bottomW)
@@ -883,9 +904,9 @@ func TestRenderHyperlinkContentWithTabs(t *testing.T) {
 	}
 
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	w0 := runewidth.StringWidth(ansi.Strip(lines[0]))
+	w0 := ansi.StringWidth(lines[0])
 	for i, line := range lines[1:] {
-		if w := runewidth.StringWidth(ansi.Strip(line)); w != w0 {
+		if w := ansi.StringWidth(line); w != w0 {
 			t.Errorf("line %d width %d != line 0 width %d:\n%s", i+1, w, w0, out)
 		}
 	}
@@ -920,9 +941,9 @@ func TestRenderZeroWidthGlyphs(t *testing.T) {
 				t.Fatalf("Render error: %v", err)
 			}
 			lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-			w0 := runewidth.StringWidth(ansi.Strip(lines[0]))
+			w0 := ansi.StringWidth(lines[0])
 			for i, line := range lines[1:] {
-				if w := runewidth.StringWidth(ansi.Strip(line)); w != w0 {
+				if w := ansi.StringWidth(line); w != w0 {
 					t.Errorf("line %d width %d != line 0 width %d:\n%s", i+1, w, w0, out)
 				}
 			}
@@ -1004,9 +1025,9 @@ func TestRenderWideCornersWithTitleBar(t *testing.T) {
 			}
 
 			lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-			w0 := runewidth.StringWidth(ansi.Strip(lines[0]))
+			w0 := ansi.StringWidth(lines[0])
 			for i, line := range lines[1:] {
-				if w := runewidth.StringWidth(ansi.Strip(line)); w != w0 {
+				if w := ansi.StringWidth(line); w != w0 {
 					t.Errorf("line %d width %d != line 0 width %d:\n%s", i+1, w, w0, out)
 				}
 			}
@@ -1124,7 +1145,7 @@ func expandTabsStop4(s string) string {
 			b.WriteString(strings.Repeat(" ", spaces))
 			col += spaces
 		} else {
-			w := runewidth.StringWidth(string(c))
+			w := ansi.StringWidth(string(c))
 			b.WriteRune(c)
 			col += w
 		}
@@ -1205,20 +1226,29 @@ func TestRenderContentColorWithTabs(t *testing.T) {
 	}
 }
 
+// singleBorderSnapshot selects the expected output for the Single style.
+// Its horizontal stroke occupies two cells with RUNEWIDTH_EASTASIAN=1,
+// so an odd inner width needs one more cell of padding.
+func singleBorderSnapshot(narrow, wide string) string {
+	if ansi.StringWidth("─") == 2 {
+		return wide
+	}
+	return narrow
+}
+
 // TestRenderInsideTitleNoExtraWidth guards against computeLayout applying the
 // Top/Bottom min-width constraint (titleWidth+2) to Inside titles when
 // b.titlePos == "" (default). With px=0 this made the box 2 cols wider than needed.
 func TestRenderInsideTitleNoExtraWidth(t *testing.T) {
-	// Title and content are the same width; box inner width must equal that width, not width+2.
+	// The only extra space should be for rounding up to a whole horizontal stroke.
 	out, err := NewBox().Style(Single).Padding(0, 0).Render("Hello", "World")
 	if err != nil {
 		t.Fatalf("Render error: %v", err)
 	}
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	// "┌─────┐" = 7 runes; "┌───────┐" = 9 runes would indicate the bug.
-	wantWidth := len([]rune("┌─────┐"))
-	if got := len([]rune(lines[0])); got != wantWidth {
-		t.Errorf("top bar width: want %d, got %d\n%s", wantWidth, got, out)
+	want := singleBorderSnapshot("┌─────┐", "┌───┐")
+	if got := lines[0]; got != want {
+		t.Errorf("top bar: want %q, got %q\n%s", want, got, out)
 	}
 }
 
@@ -1334,7 +1364,7 @@ func TestTitleColorNotDoubleApplied(t *testing.T) {
 }
 
 // TestRenderANSIColoredContentWidth guards against B5: formatLine previously called
-// runewidth.StringWidth(line.line) twice instead of reusing line.len, which could
+// the width function twice instead of reusing line.len, which could
 // miscount visible width for lines containing ANSI escape sequences.
 func TestRenderANSIColoredContentWidth(t *testing.T) {
 	colored, err := applyColor("hello", "Red")
@@ -1347,9 +1377,9 @@ func TestRenderANSIColoredContentWidth(t *testing.T) {
 		t.Fatalf("Render error: %v", err)
 	}
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	w0 := runewidth.StringWidth(ansi.Strip(lines[0]))
+	w0 := ansi.StringWidth(lines[0])
 	for i, line := range lines[1:] {
-		if w := runewidth.StringWidth(ansi.Strip(line)); w != w0 {
+		if w := ansi.StringWidth(line); w != w0 {
 			t.Errorf("line %d width %d != expected %d: %q", i+1, w, w0, ansi.Strip(line))
 		}
 	}
@@ -1370,7 +1400,7 @@ func titleStartColumn(line, title string) int {
 	if !ok {
 		return -1
 	}
-	return runewidth.StringWidth(before)
+	return ansi.StringWidth(before)
 }
 
 // assertRowsSelfContained fails if any row of a rendered box leaves ANSI
@@ -1421,12 +1451,14 @@ func TestRenderWrappedColoredSpanKeepsBordersClean(t *testing.T) {
 	assertRowsSelfContained(t, out)
 
 	rows := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	fill := singleBorderSnapshot("───────────", "──────")
+	pad := singleBorderSnapshot("", " ")
 	want := []string{
-		"┌───────────┐",
-		"│\x1b[32mgreen green\x1b[0m│",
-		"│\x1b[32mgreen green\x1b[0m│",
-		"│\x1b[32mgreen\x1b[0m tail │",
-		"└───────────┘",
+		"┌" + fill + "┐",
+		"│\x1b[32mgreen green\x1b[0m" + pad + "│",
+		"│\x1b[32mgreen green\x1b[0m" + pad + "│",
+		"│\x1b[32mgreen\x1b[0m tail " + pad + "│",
+		"└" + fill + "┘",
 	}
 	if len(rows) != len(want) {
 		t.Fatalf("expected %d rows, got %d: %q", len(want), len(rows), out)
@@ -1451,10 +1483,11 @@ func TestRenderMultilineSGRContentKeepsBordersClean(t *testing.T) {
 	assertRowsSelfContained(t, out)
 
 	rows := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
-	if want := "│  \x1b[31mred one\x1b[0m        │"; rows[1] != want {
+	pad := singleBorderSnapshot("", " ")
+	if want := "│  \x1b[31mred one\x1b[0m        " + pad + "│"; rows[1] != want {
 		t.Errorf("row 1:\n got %q\nwant %q", rows[1], want)
 	}
-	if want := "│  \x1b[31mred two\x1b[0m plain  │"; rows[2] != want {
+	if want := "│  \x1b[31mred two\x1b[0m plain  " + pad + "│"; rows[2] != want {
 		t.Errorf("row 2:\n got %q\nwant %q", rows[2], want)
 	}
 }
@@ -1495,7 +1528,8 @@ func TestRenderTopTitleUnterminatedSGRClosed(t *testing.T) {
 	assertRowsSelfContained(t, out)
 
 	rows := strings.Split(out, "\n")
-	if want := "┌ \x1b[31mRED\x1b[0m ───────┐"; rows[0] != want {
+	want := singleBorderSnapshot("┌ \x1b[31mRED\x1b[0m ───────┐", "┌ \x1b[31mRED\x1b[0m  ───┐")
+	if rows[0] != want {
 		t.Errorf("top bar:\n got %q\nwant %q", rows[0], want)
 	}
 }
@@ -1549,7 +1583,7 @@ func TestRenderStyledGlyphTitledBarOffset(t *testing.T) {
 			}
 			rows := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 			for i, row := range rows {
-				if got, want := runewidth.StringWidth(ansi.Strip(row)), runewidth.StringWidth(ansi.Strip(rows[0])); got != want {
+				if got, want := ansi.StringWidth(row), ansi.StringWidth(rows[0]); got != want {
 					t.Errorf("row %d visible width %d, want %d: %q", i, got, want, row)
 				}
 			}
